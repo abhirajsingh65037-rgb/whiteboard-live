@@ -1,0 +1,229 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whiteboard Phone Remote</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #e9edf4;
+}
+
+header {
+    background: #14213d;
+    color: white;
+    padding: 15px;
+    text-align: center;
+}
+
+.toolbar {
+    display: flex;
+    gap: 8px;
+    padding: 12px;
+    background: white;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+button {
+    padding: 11px 15px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    background: white;
+    font-size: 15px;
+}
+
+button.active {
+    background: #245bdb;
+    color: white;
+}
+
+#pad {
+    display: block;
+    width: calc(100% - 20px);
+    height: 65vh;
+    margin: 10px;
+    background: white;
+    border: 2px solid #b7c3d8;
+    border-radius: 8px;
+    touch-action: none;
+}
+
+#status {
+    text-align: center;
+    padding: 10px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h2>📱 Whiteboard Remote</h2>
+    <div>Draw here to write on your Laptop</div>
+</header>
+
+<div class="toolbar">
+
+    <button id="pen" class="active"
+    onclick="setTool('pen')">✏️ Pen</button>
+
+    <button id="eraser"
+    onclick="setTool('eraser')">🧽 Eraser</button>
+
+    <button onclick="setColor('#000000')"
+    style="color:black">Black</button>
+
+    <button onclick="setColor('#ff0000')"
+    style="color:red">Red</button>
+
+    <button onclick="setColor('#0057ff')"
+    style="color:blue">Blue</button>
+
+    <button onclick="setColor('#008000')"
+    style="color:green">Green</button>
+
+    <label>
+        Size
+        <input id="size" type="range"
+        min="1" max="35" value="4">
+    </label>
+
+    <button onclick="clearPad()">Clear</button>
+
+</div>
+
+<div id="status">Connecting...</div>
+
+<canvas id="pad"></canvas>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+
+const socket = io();
+
+const pad = document.getElementById("pad");
+const ctx = pad.getContext("2d");
+
+let tool = "pen";
+let color = "#000000";
+let drawing = false;
+
+function resizePad() {
+    const old = pad.width ? pad.toDataURL() : null;
+
+    const rect = pad.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 1;
+
+    pad.width = rect.width * ratio;
+    pad.height = rect.height * ratio;
+
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    if(old) {
+        const img = new Image();
+        img.onload = () => {
+            ctx.drawImage(img, 0, 0, rect.width, rect.height);
+        };
+        img.src = old;
+    }
+}
+
+function setTool(t) {
+    tool = t;
+
+    document.getElementById("pen").classList.toggle(
+        "active", t === "pen"
+    );
+
+    document.getElementById("eraser").classList.toggle(
+        "active", t === "eraser"
+    );
+}
+
+function setColor(c) {
+    color = c;
+    setTool("pen");
+}
+
+socket.on("connect", () => {
+    document.getElementById("status").textContent =
+        "🟢 Connected to Laptop Server";
+});
+
+socket.on("disconnect", () => {
+    document.getElementById("status").textContent =
+        "🔴 Disconnected. Reconnecting...";
+});
+
+function getPosition(e) {
+    const rect = pad.getBoundingClientRect();
+
+    return {
+        x: (e.clientX - rect.left) / rect.width,
+        y: (e.clientY - rect.top) / rect.height
+    };
+}
+
+function send(type, p) {
+    socket.emit("phone-draw", {
+        type: type,
+        x: p.x,
+        y: p.y,
+        color: color,
+        size: Number(document.getElementById("size").value),
+        tool: tool
+    });
+}
+
+pad.addEventListener("pointerdown", e => {
+    e.preventDefault();
+
+    drawing = true;
+    pad.setPointerCapture(e.pointerId);
+
+    send("start", getPosition(e));
+});
+
+pad.addEventListener("pointermove", e => {
+    if(!drawing) return;
+
+    e.preventDefault();
+    send("move", getPosition(e));
+});
+
+function stop(e) {
+    if(!drawing) return;
+
+    drawing = false;
+
+    send("end", getPosition(e));
+}
+
+pad.addEventListener("pointerup", stop);
+pad.addEventListener("pointercancel", stop);
+
+function clearPad() {
+    if(!confirm("Clear the laptop whiteboard too?")) return;
+
+    ctx.clearRect(0, 0, pad.clientWidth, pad.clientHeight);
+
+    socket.emit("phone-clear");
+}
+
+resizePad();
+
+window.addEventListener("resize", resizePad);
+
+</script>
+
+</body>
+</html>

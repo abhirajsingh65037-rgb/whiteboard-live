@@ -1,0 +1,1312 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abhiraj Smart Whiteboard</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #e9edf4;
+    color: #172033;
+}
+
+header {
+    background: #14213d;
+    color: white;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+header h2 {
+    margin: 0;
+}
+
+.toolbar {
+    background: white;
+    padding: 12px;
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    flex-wrap: wrap;
+    box-shadow: 0 2px 8px #0002;
+}
+
+button {
+    border: 1px solid #d0d5df;
+    background: white;
+    padding: 9px 13px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+button:hover {
+    background: #e8efff;
+}
+
+button.active {
+    background: #245bdb;
+    color: white;
+}
+
+button.activated {
+    background: #16834a;
+    color: white;
+    border-color: #16834a;
+}
+
+.color {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    padding: 0;
+    border: 2px solid #aaa;
+}
+
+#boardArea {
+    padding: 18px;
+    display: flex;
+    justify-content: center;
+}
+
+#board {
+    position: relative;
+    background: white;
+    width: 100%;
+    max-width: 1200px;
+    height: 68vh;
+    min-height: 400px;
+    border-radius: 5px;
+    box-shadow: 0 3px 15px #0002;
+    overflow: hidden;
+}
+
+#backgroundCanvas,
+#inkCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#backgroundCanvas {
+    z-index: 1;
+    pointer-events: none;
+}
+
+#inkCanvas {
+    z-index: 2;
+    touch-action: none;
+    cursor: default;
+}
+
+#pages {
+    text-align: center;
+    padding: 12px;
+}
+
+#pages button {
+    margin: 4px;
+}
+
+#pageInfo {
+    font-weight: bold;
+    margin: 0 12px;
+}
+
+#status {
+    text-align: center;
+    padding: 8px;
+    font-size: 14px;
+    color: #245bdb;
+    font-weight: bold;
+}
+
+footer {
+    text-align: center;
+    color: #687386;
+    padding: 12px;
+    font-size: 12px;
+}
+
+input[type="range"] {
+    width: 100px;
+}
+
+@media(max-width:600px) {
+    #boardArea {
+        padding: 7px;
+    }
+
+    #board {
+        height: 65vh;
+        min-height: 350px;
+    }
+
+    button {
+        padding: 8px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h2>✏️ Abhiraj Smart Whiteboard</h2>
+    <span>Offline Smart Board</span>
+</header>
+
+<div class="toolbar">
+
+    <button id="penBtn" onclick="setTool('pen')">
+        ✏️ Pen
+    </button>
+
+    <button id="eraserBtn" onclick="setTool('eraser')">
+        🧽 Eraser
+    </button>
+
+    <button id="textBtn" onclick="setTool('text')">
+        T Text
+    </button>
+
+    <span>Colors:</span>
+
+    <button class="color"
+        style="background:black"
+        onclick="setColor('#000000')"></button>
+
+    <button class="color"
+        style="background:red"
+        onclick="setColor('#ff0000')"></button>
+
+    <button class="color"
+        style="background:blue"
+        onclick="setColor('#0057ff')"></button>
+
+    <button class="color"
+        style="background:green"
+        onclick="setColor('#008000')"></button>
+
+    <button class="color"
+        style="background:orange"
+        onclick="setColor('#ff9800')"></button>
+
+    <label>Size:</label>
+
+    <input type="range"
+        id="size"
+        min="1"
+        max="35"
+        value="4">
+
+    <button onclick="undo()">↶ Undo</button>
+
+    <button onclick="redo()">↷ Redo</button>
+
+    <button onclick="clearPage()">🗑 Clear Page</button>
+
+    <button onclick="document.getElementById('imageInput').click()">
+        🖼 Insert Image
+    </button>
+
+    <input
+        type="file"
+        id="imageInput"
+        accept="image/*"
+        hidden
+        onchange="insertBackground(event)"
+    >
+
+    <button onclick="removeBackground()">
+        Remove Background
+    </button>
+
+    <button onclick="savePNG()">⬇ Save PNG</button>
+
+    <button onclick="savePDF()">📄 Save PDF</button>
+
+</div>
+
+<div id="status">
+    Select Pen or Eraser, then click on the board to activate.
+</div>
+
+<div id="boardArea">
+
+    <div id="board">
+
+        <canvas id="backgroundCanvas"></canvas>
+
+        <canvas id="inkCanvas"></canvas>
+
+    </div>
+
+</div>
+
+<div id="pages">
+
+    <button onclick="previousPage()">⬅ Previous</button>
+
+    <span id="pageInfo">Page 1 / 1</span>
+
+    <button onclick="nextPage()">Next ➡</button>
+
+    <button onclick="addPage()">➕ New Page</button>
+
+    <button onclick="deletePage()">❌ Delete Page</button>
+
+</div>
+
+<footer>
+    Abhiraj Smart Whiteboard | Offline Application | Auto Save
+</footer>
+
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+
+// CANVAS SETUP
+
+const bgCanvas = document.getElementById("backgroundCanvas");
+const inkCanvas = document.getElementById("inkCanvas");
+
+const bgCtx = bgCanvas.getContext("2d");
+const ctx = inkCanvas.getContext("2d");
+
+// PHONE TO LAPTOP LIVE DRAWING
+
+const liveSocket = io();
+
+let phoneLastX = 0;
+let phoneLastY = 0;
+
+liveSocket.on("board-draw", data => {
+    const w = inkCanvas.clientWidth;
+    const h = inkCanvas.clientHeight;
+
+    const x = data.x * w;
+    const y = data.y * h;
+
+    if (data.type === "start") {
+        phoneLastX = x;
+        phoneLastY = y;
+
+        ctx.beginPath();
+        ctx.arc(x, y, data.size / 2, 0, Math.PI * 2);
+
+        if (data.tool === "eraser") {
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.fillStyle = "black";
+        } else {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = data.color;
+        }
+
+        ctx.fill();
+    }
+
+    if (data.type === "move") {
+        ctx.beginPath();
+        ctx.moveTo(phoneLastX, phoneLastY);
+        ctx.lineTo(x, y);
+
+        ctx.lineWidth = data.tool === "eraser"
+            ? data.size * 2
+            : data.size;
+
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        if (data.tool === "eraser") {
+            ctx.globalCompositeOperation = "destination-out";
+        } else {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.strokeStyle = data.color;
+        }
+
+        ctx.stroke();
+
+        phoneLastX = x;
+        phoneLastY = y;
+    }
+
+    if (data.type === "end") {
+        ctx.globalCompositeOperation = "source-over";
+        saveCurrent();
+    }
+});
+
+liveSocket.on("board-clear", () => {
+    ctx.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
+    saveCurrent();
+});
+
+
+// APPLICATION VARIABLES
+
+let pages = [{bg:null, ink:null}];
+
+let currentPage = 0;
+
+let tool = "none";
+
+let color = "#000000";
+
+let drawingEnabled = false;
+
+let drawing = false;
+
+let lastX = 0;
+let lastY = 0;
+
+let undoStack = [];
+let redoStack = [];
+
+const MAX_HISTORY = 30;
+
+// STORAGE
+
+function saveData() {
+
+    try {
+
+        localStorage.setItem(
+            "AbhirajSmartBoard",
+            JSON.stringify({
+                pages: pages,
+                currentPage: currentPage
+            })
+        );
+
+    } catch(error) {
+
+        alert("Storage full! Please download your work.");
+
+    }
+
+}
+
+function loadData() {
+
+    try {
+
+        const saved = JSON.parse(
+            localStorage.getItem("AbhirajSmartBoard")
+        );
+
+        if(saved && Array.isArray(saved.pages)
+            && saved.pages.length > 0) {
+
+            pages = saved.pages;
+
+            currentPage = Math.min(
+                saved.currentPage || 0,
+                pages.length - 1
+            );
+
+        }
+
+    } catch(error) {
+
+        pages = [{bg:null, ink:null}];
+
+        currentPage = 0;
+
+    }
+
+}
+
+// CANVAS SIZE
+
+function setupCanvas(canvas, context) {
+
+    const rect = canvas.getBoundingClientRect();
+
+    const ratio = window.devicePixelRatio || 1;
+
+    canvas.width = Math.round(rect.width * ratio);
+
+    canvas.height = Math.round(rect.height * ratio);
+
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+}
+
+function resizeBoard() {
+
+    if(inkCanvas.width) {
+        saveCurrent();
+    }
+
+    setupCanvas(bgCanvas, bgCtx);
+
+    setupCanvas(inkCanvas, ctx);
+
+    renderPage();
+
+}
+
+// DRAW BACKGROUND
+
+function drawBackground() {
+
+    const w = bgCanvas.clientWidth;
+    const h = bgCanvas.clientHeight;
+
+    bgCtx.clearRect(0, 0, w, h);
+
+    const data = pages[currentPage].bg;
+
+    if(!data) return;
+
+    const img = new Image();
+
+    img.onload = function() {
+
+        const scale = Math.min(
+            w / img.width,
+            h / img.height
+        );
+
+        const newW = img.width * scale;
+        const newH = img.height * scale;
+
+        bgCtx.clearRect(0, 0, w, h);
+
+        bgCtx.drawImage(
+            img,
+            (w - newW) / 2,
+            (h - newH) / 2,
+            newW,
+            newH
+        );
+
+    };
+
+    img.src = data;
+
+}
+
+// DRAW INK
+
+function drawInk() {
+
+    const w = inkCanvas.clientWidth;
+    const h = inkCanvas.clientHeight;
+
+    ctx.clearRect(0, 0, w, h);
+
+    const data = pages[currentPage].ink;
+
+    if(!data) return;
+
+    const img = new Image();
+
+    img.onload = function() {
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.drawImage(img, 0, 0, w, h);
+
+    };
+
+    img.src = data;
+
+}
+
+// SAVE CURRENT PAGE
+
+function saveCurrent() {
+
+    if(!inkCanvas.width) return;
+
+    pages[currentPage].ink =
+        inkCanvas.toDataURL("image/png");
+
+    saveData();
+
+}
+
+// RENDER PAGE
+
+function renderPage() {
+
+    drawing = false;
+
+    drawBackground();
+
+    drawInk();
+
+    updatePageInfo();
+
+    updateStatus();
+
+}
+
+// PAGE INFORMATION
+
+function updatePageInfo() {
+
+    document.getElementById("pageInfo").textContent =
+        "Page " + (currentPage + 1) +
+        " / " + pages.length;
+
+}
+
+// TOOL STATUS
+
+function updateStatus() {
+
+    const status = document.getElementById("status");
+
+    if(tool === "text") {
+
+        status.textContent =
+            "TEXT MODE: Click on the board to write.";
+
+    } else if(tool === "pen" && drawingEnabled) {
+
+        status.textContent =
+            "✏️ PEN ON: Move your touchpad to write. Click again to turn OFF.";
+
+    } else if(tool === "eraser" && drawingEnabled) {
+
+        status.textContent =
+            "🧽 ERASER ON: Move your touchpad to erase. Click again to turn OFF.";
+
+    } else if(tool === "pen") {
+
+        status.textContent =
+            "PEN OFF: Click once on the board to activate.";
+
+    } else if(tool === "eraser") {
+
+        status.textContent =
+            "ERASER OFF: Click once on the board to activate.";
+
+    } else {
+
+        status.textContent =
+            "Select a tool to start.";
+
+    }
+
+}
+
+// SELECT TOOL
+
+function setTool(newTool) {
+
+    tool = newTool;
+
+    drawingEnabled = false;
+
+    drawing = false;
+
+    ctx.globalCompositeOperation = "source-over";
+
+    document.querySelectorAll(".toolbar button")
+        .forEach(button => {
+            button.classList.remove("active");
+            button.classList.remove("activated");
+        });
+
+    if(tool === "pen") {
+
+        document.getElementById("penBtn")
+            .classList.add("active");
+
+    }
+
+    if(tool === "eraser") {
+
+        document.getElementById("eraserBtn")
+            .classList.add("active");
+
+    }
+
+    if(tool === "text") {
+
+        document.getElementById("textBtn")
+            .classList.add("active");
+
+    }
+
+    inkCanvas.style.cursor =
+        tool === "text" ? "text" : "default";
+
+    updateStatus();
+
+}
+
+// CHANGE COLOR
+
+function setColor(newColor) {
+
+    color = newColor;
+
+    setTool("pen");
+
+}
+
+// POSITION
+
+function position(e) {
+
+    const rect = inkCanvas.getBoundingClientRect();
+
+    return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+    };
+
+}
+
+// HISTORY
+
+function snapshot() {
+
+    undoStack.push(
+        inkCanvas.toDataURL("image/png")
+    );
+
+    if(undoStack.length > MAX_HISTORY) {
+        undoStack.shift();
+    }
+
+    redoStack = [];
+
+}
+
+// PEN AND ERASER ACTIVATION
+
+inkCanvas.addEventListener("click", function(e) {
+
+    if(tool === "text" || tool === "none") return;
+
+    drawingEnabled = !drawingEnabled;
+
+    drawing = false;
+
+    if(drawingEnabled) {
+
+        if(tool === "pen") {
+            document.getElementById("penBtn")
+                .classList.add("activated");
+        }
+
+        if(tool === "eraser") {
+            document.getElementById("eraserBtn")
+                .classList.add("activated");
+        }
+
+        inkCanvas.style.cursor = "crosshair";
+
+    } else {
+
+        document.getElementById("penBtn")
+            .classList.remove("activated");
+
+        document.getElementById("eraserBtn")
+            .classList.remove("activated");
+
+        inkCanvas.style.cursor = "default";
+
+        saveCurrent();
+
+    }
+
+    updateStatus();
+
+});
+
+// DOUBLE CLICK DEACTIVATES
+
+inkCanvas.addEventListener("dblclick", function(e) {
+
+    if(tool === "text") return;
+
+    drawingEnabled = false;
+
+    drawing = false;
+
+    ctx.globalCompositeOperation = "source-over";
+
+    document.getElementById("penBtn")
+        .classList.remove("activated");
+
+    document.getElementById("eraserBtn")
+        .classList.remove("activated");
+
+    inkCanvas.style.cursor = "default";
+
+    saveCurrent();
+
+    updateStatus();
+
+});
+
+// DRAW USING CURSOR MOVEMENT
+
+inkCanvas.addEventListener("pointermove", function(e) {
+
+    if(!drawingEnabled) return;
+
+    if(tool !== "pen" && tool !== "eraser") return;
+
+    e.preventDefault();
+
+    const p = position(e);
+
+    if(!drawing) {
+
+        snapshot();
+
+        drawing = true;
+
+        lastX = p.x;
+        lastY = p.y;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            Number(document.getElementById("size").value) *
+            (tool === "eraser" ? 2 : 0.5),
+            0,
+            Math.PI * 2
+        );
+
+        if(tool === "pen") {
+
+            ctx.globalCompositeOperation = "source-over";
+
+            ctx.fillStyle = color;
+
+        } else {
+
+            ctx.globalCompositeOperation = "destination-out";
+
+            ctx.fillStyle = "black";
+
+        }
+
+        ctx.fill();
+
+        return;
+
+    }
+
+    ctx.beginPath();
+
+    ctx.moveTo(lastX, lastY);
+
+    ctx.lineTo(p.x, p.y);
+
+    ctx.lineWidth =
+        Number(document.getElementById("size").value) *
+        (tool === "eraser" ? 4 : 1);
+
+    ctx.lineCap = "round";
+
+    ctx.lineJoin = "round";
+
+    if(tool === "pen") {
+
+        ctx.globalCompositeOperation = "source-over";
+
+        ctx.strokeStyle = color;
+
+    } else {
+
+        ctx.globalCompositeOperation = "destination-out";
+
+    }
+
+    ctx.stroke();
+
+    lastX = p.x;
+    lastY = p.y;
+
+});
+
+// STOP DRAWING
+
+function stopDrawing() {
+
+    if(!drawing) return;
+
+    drawing = false;
+
+    ctx.globalCompositeOperation = "source-over";
+
+    saveCurrent();
+
+}
+
+inkCanvas.addEventListener("pointerleave", stopDrawing);
+
+inkCanvas.addEventListener("pointerup", stopDrawing);
+
+inkCanvas.addEventListener("pointercancel", stopDrawing);
+
+// TEXT TOOL
+
+inkCanvas.addEventListener("click", function(e) {
+
+    if(tool !== "text") return;
+
+    const p = position(e);
+
+    const value = prompt("Enter your text:");
+
+    if(value) {
+
+        snapshot();
+
+        ctx.globalCompositeOperation = "source-over";
+
+        ctx.fillStyle = color;
+
+        ctx.font = "22px Arial";
+
+        ctx.fillText(value, p.x, p.y);
+
+        saveCurrent();
+
+    }
+
+});
+
+// RIGHT CLICK DISABLED
+
+inkCanvas.addEventListener("contextmenu", function(e) {
+
+    e.preventDefault();
+
+});
+
+// INSERT BACKGROUND IMAGE
+
+function insertBackground(event) {
+
+    const file = event.target.files[0];
+
+    if(!file) return;
+
+    if(!file.type.startsWith("image/")) {
+
+        alert("Please select an image.");
+
+        event.target.value = "";
+
+        return;
+
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = function(e) {
+
+        pages[currentPage].bg = e.target.result;
+
+        drawBackground();
+
+        saveData();
+
+    };
+
+    reader.readAsDataURL(file);
+
+    event.target.value = "";
+
+}
+
+// REMOVE BACKGROUND
+
+function removeBackground() {
+
+    if(!pages[currentPage].bg) {
+
+        alert("No background image found.");
+
+        return;
+
+    }
+
+    if(!confirm("Remove background image?")) return;
+
+    pages[currentPage].bg = null;
+
+    drawBackground();
+
+    saveData();
+
+}
+
+// RESTORE INK
+
+function restoreInk(data) {
+
+    const img = new Image();
+
+    img.onload = function() {
+
+        ctx.clearRect(
+            0, 0,
+            inkCanvas.clientWidth,
+            inkCanvas.clientHeight
+        );
+
+        ctx.globalCompositeOperation = "source-over";
+
+        ctx.drawImage(
+            img,
+            0, 0,
+            inkCanvas.clientWidth,
+            inkCanvas.clientHeight
+        );
+
+        saveCurrent();
+
+    };
+
+    img.src = data;
+
+}
+
+// UNDO
+
+function undo() {
+
+    if(!undoStack.length) return;
+
+    redoStack.push(
+        inkCanvas.toDataURL("image/png")
+    );
+
+    restoreInk(undoStack.pop());
+
+}
+
+// REDO
+
+function redo() {
+
+    if(!redoStack.length) return;
+
+    undoStack.push(
+        inkCanvas.toDataURL("image/png")
+    );
+
+    restoreInk(redoStack.pop());
+
+}
+
+// CLEAR PAGE
+
+function clearPage() {
+
+    if(!confirm("Clear all writing on this page?")) return;
+
+    snapshot();
+
+    ctx.clearRect(
+        0, 0,
+        inkCanvas.clientWidth,
+        inkCanvas.clientHeight
+    );
+
+    saveCurrent();
+
+}
+
+// ADD PAGE
+
+function addPage() {
+
+    saveCurrent();
+
+    pages.push({
+        bg: null,
+        ink: null
+    });
+
+    currentPage = pages.length - 1;
+
+    undoStack = [];
+    redoStack = [];
+
+    drawingEnabled = false;
+
+    renderPage();
+
+    saveData();
+
+}
+
+// PREVIOUS PAGE
+
+function previousPage() {
+
+    if(currentPage <= 0) return;
+
+    saveCurrent();
+
+    currentPage--;
+
+    drawingEnabled = false;
+
+    undoStack = [];
+    redoStack = [];
+
+    renderPage();
+
+}
+
+// NEXT PAGE
+
+function nextPage() {
+
+    if(currentPage >= pages.length - 1) return;
+
+    saveCurrent();
+
+    currentPage++;
+
+    drawingEnabled = false;
+
+    undoStack = [];
+    redoStack = [];
+
+    renderPage();
+
+}
+
+// DELETE PAGE
+
+function deletePage() {
+
+    if(pages.length === 1) {
+
+        alert("At least one page is required.");
+
+        return;
+
+    }
+
+    if(!confirm("Delete this page?")) return;
+
+    pages.splice(currentPage, 1);
+
+    currentPage = Math.min(
+        currentPage,
+        pages.length - 1
+    );
+
+    drawingEnabled = false;
+
+    undoStack = [];
+    redoStack = [];
+
+    renderPage();
+
+    saveData();
+
+}
+
+// EXPORT PAGE
+
+function loadImage(data) {
+
+    return new Promise(resolve => {
+
+        if(!data) {
+            resolve(null);
+            return;
+        }
+
+        const img = new Image();
+
+        img.onload = () => resolve(img);
+
+        img.onerror = () => resolve(null);
+
+        img.src = data;
+
+    });
+
+}
+
+async function makeExportCanvas(index) {
+
+    const output = document.createElement("canvas");
+
+    output.width = inkCanvas.width;
+
+    output.height = inkCanvas.height;
+
+    const out = output.getContext("2d");
+
+    out.fillStyle = "white";
+
+    out.fillRect(0, 0, output.width, output.height);
+
+    const page = pages[index];
+
+    const bg = await loadImage(page.bg);
+
+    const ink = await loadImage(page.ink);
+
+    if(bg) {
+        out.drawImage(bg, 0, 0, output.width, output.height);
+    }
+
+    if(ink) {
+        out.drawImage(ink, 0, 0, output.width, output.height);
+    }
+
+    return output;
+
+}
+
+// SAVE PNG
+
+async function savePNG() {
+
+    saveCurrent();
+
+    const output = await makeExportCanvas(currentPage);
+
+    const link = document.createElement("a");
+
+    link.download =
+        "Smart-Whiteboard-Page-" +
+        (currentPage + 1) + ".png";
+
+    link.href = output.toDataURL("image/png");
+
+    link.click();
+
+}
+
+// SAVE PDF
+
+async function savePDF() {
+
+    saveCurrent();
+
+    const printWindow = window.open("", "_blank");
+
+    if(!printWindow) {
+
+        alert("Please allow pop-ups in your browser.");
+
+        return;
+
+    }
+
+    const images = [];
+
+    for(let i = 0; i < pages.length; i++) {
+
+        const output = await makeExportCanvas(i);
+
+        images.push(output.toDataURL("image/png"));
+
+    }
+
+    printWindow.document.open();
+
+    printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <title>Smart Whiteboard PDF</title>
+
+        <style>
+
+        @page {
+            size: landscape;
+            margin: 10mm;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial;
+        }
+
+        .page {
+            page-break-after: always;
+            height: 180mm;
+        }
+
+        img {
+            width: 100%;
+            height: 155mm;
+            object-fit: contain;
+        }
+
+        </style>
+        </head>
+
+        <body>
+
+        ${images.map((src, i) => `
+            <div class="page">
+                <h3>Page ${i + 1}</h3>
+                <img src="${src}">
+            </div>
+        `).join("")}
+
+        <script>
+        window.onload = function() {
+            window.print();
+        };
+        <\/script>
+
+        </body>
+        </html>
+    `);
+
+    printWindow.document.close();
+
+}
+
+// START APPLICATION
+
+loadData();
+
+requestAnimationFrame(function() {
+
+    setupCanvas(bgCanvas, bgCtx);
+
+    setupCanvas(inkCanvas, ctx);
+
+    renderPage();
+
+});
+
+// WINDOW RESIZE
+
+window.addEventListener("resize", resizeBoard);
+
+</script>
+
+</body>
+</html>
