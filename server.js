@@ -13,14 +13,14 @@ const io = new Server(server, {
 
 const PORT = 3000;
 
-app.use(express.static(path.join(__dirname, "public")));
+app.use(express.static(path.join(__dirname, "Public")));
 
 app.get("/", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "Smart-Whiteboard.html"));
+    res.sendFile(path.join(__dirname, "Public", "Smart-Whiteboard.html"));
 });
 
 app.get("/remote", (req, res) => {
-    res.sendFile(path.join(__dirname, "public", "remote.html"));
+    res.sendFile(path.join(__dirname, "Public", "remote.html"));
 });
 
 io.on("connection", (socket) => {
